@@ -1,0 +1,216 @@
+import { useEffect, useState, useCallback } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import api, { getError } from "../api/axios";
+import { useAuth } from "../context/AuthContext";
+
+const seatStyle = {
+  AVAILABLE: "bg-green-100 border-green-500 hover:bg-green-200 cursor-pointer",
+  HELD: "bg-yellow-100 border-yellow-500 cursor-not-allowed",
+  BOOKED: "bg-red-100 border-red-500 cursor-not-allowed",
+};
+
+export default function SeatMap() {
+  const { id } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  const [seats, setSeats] = useState([]);
+  const [selected, setSelected] = useState([]);
+  const [booking, setBooking] = useState(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const loadSeats = useCallback(async () => {
+    const res = await api.get(`/shows/${id}/seats`);
+    setSeats(res.data);
+  }, [id]);
+
+  useEffect(() => {
+    loadSeats();
+  }, [loadSeats]);
+
+  useEffect(() => {
+    if (!booking) return;
+    const timer = setInterval(() => {
+      const left = Math.floor(
+        (new Date(booking.holdExpiresAt) - Date.now()) / 1000
+      );
+      if (left <= 0) {
+        clearInterval(timer);
+        setBooking(null);
+        setSelected([]);
+        setSecondsLeft(0);
+        setMessage("Your hold has expired. Please select your seats again.");
+        loadSeats();
+      } else {
+        setSecondsLeft(left);
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [booking, loadSeats]);
+
+  const toggleSeat = (seat) => {
+    if (booking || seat.status !== "AVAILABLE") return;
+    setSelected((prev) =>
+      prev.includes(seat.id)
+        ? prev.filter((s) => s !== seat.id)
+        : [...prev, seat.id]
+    );
+  };
+
+  const holdSeats = async () => {
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+    setError("");
+    setMessage("");
+    try {
+      const res = await api.post("/bookings/hold", {
+        showId: Number(id),
+        seatIds: selected,
+      });
+      setBooking(res.data);
+      loadSeats();
+    } catch (err) {
+      setError(getError(err));
+      setSelected([]);
+      loadSeats();
+    }
+  };
+
+  const pay = async (success) => {
+    setError("");
+    try {
+      const res = await api.post(`/bookings/${booking.id}/pay`, { success });
+      setMessage(
+        success
+          ? `Booking confirmed: ${res.data.seats.join(", ")}`
+          : "Payment failed. The seats have been released."
+      );
+      setBooking(null);
+      setSelected([]);
+      loadSeats();
+    } catch (err) {
+      setError(getError(err));
+      setBooking(null);
+      setSelected([]);
+      loadSeats();
+    }
+  };
+
+  const cancelHold = async () => {
+    try {
+      await api.post(`/bookings/${booking.id}/cancel`);
+      setMessage("Your hold has been cancelled.");
+    } catch (err) {
+      setError(getError(err));
+    }
+    setBooking(null);
+    setSelected([]);
+    loadSeats();
+  };
+
+  const rows = seats.reduce((acc, seat) => {
+    const row = seat.label[0];
+    (acc[row] = acc[row] || []).push(seat);
+    return acc;
+  }, {});
+
+  const total = seats
+    .filter((s) => selected.includes(s.id))
+    .reduce((sum, s) => sum + Number(s.price), 0);
+
+  const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
+  const secs = String(secondsLeft % 60).padStart(2, "0");
+
+  return (
+    <div>
+      <h1 className="text-2xl font-bold mb-4">Select Seats</h1>
+
+      {error && <p className="bg-red-100 text-red-700 p-2 rounded mb-3">{error}</p>}
+      {message && (
+        <p className="bg-blue-100 text-blue-700 p-2 rounded mb-3">{message}</p>
+      )}
+
+      <div className="bg-gray-300 text-center py-1 mb-6 rounded text-sm">
+        SCREEN
+      </div>
+
+      <div className="space-y-2 overflow-x-auto">
+        {Object.entries(rows).map(([row, rowSeats]) => (
+          <div key={row} className="flex items-center gap-2">
+            <span className="w-5 font-semibold">{row}</span>
+            {rowSeats.map((seat) => (
+              <button
+                key={seat.id}
+                onClick={() => toggleSeat(seat)}
+                className={`w-10 h-10 text-xs border rounded ${
+                  selected.includes(seat.id)
+                    ? "bg-indigo-500 text-white border-indigo-700"
+                    : seatStyle[seat.status]
+                }`}
+              >
+                {seat.label.slice(1)}
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      <div className="flex gap-4 text-sm mt-6">
+        <span>🟩 Available</span>
+        <span>🟨 Held</span>
+        <span>🟥 Booked</span>
+        <span>🟪 Selected</span>
+      </div>
+
+      <div className="mt-6 bg-white p-4 rounded shadow">
+        {!booking ? (
+          <>
+            <p>
+              Selected: {selected.length} seats | Total: ₹{total}
+            </p>
+            <button
+              onClick={holdSeats}
+              disabled={selected.length === 0}
+              className="mt-3 bg-indigo-600 text-white px-4 py-2 rounded disabled:opacity-40"
+            >
+              Hold Seats
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="font-semibold">
+              Seats {booking.seats.join(", ")} are on hold | ₹{booking.totalAmount}
+            </p>
+            <p className="text-red-600 text-lg my-2">
+              Time left: {mins}:{secs}
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => pay(true)}
+                className="bg-green-600 text-white px-4 py-2 rounded"
+              >
+                Pay (Success)
+              </button>
+              <button
+                onClick={() => pay(false)}
+                className="bg-orange-500 text-white px-4 py-2 rounded"
+              >
+                Pay (Fail)
+              </button>
+              <button
+                onClick={cancelHold}
+                className="bg-gray-500 text-white px-4 py-2 rounded"
+              >
+                Cancel
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
