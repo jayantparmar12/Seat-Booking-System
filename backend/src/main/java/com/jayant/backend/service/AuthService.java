@@ -9,12 +9,14 @@ import com.jayant.backend.exception.ApiException;
 import com.jayant.backend.repository.UserRepository;
 import com.jayant.backend.security.JwtUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuthService {
 
     private final UserRepository userRepository;
@@ -37,7 +39,7 @@ public class AuthService {
 
     public AuthResponse login(LoginRequest req) {
         User user = userRepository.findByEmail(req.email().trim().toLowerCase())
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email"));
         if (!passwordEncoder.matches(req.password(), user.getPassword())) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
