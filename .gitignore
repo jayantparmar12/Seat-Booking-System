@@ -27,3 +27,6 @@ coverage/
 # IDE settings
 .idea/
 .vscode/
+
+# Backend secrets
+**/secrets.properties
