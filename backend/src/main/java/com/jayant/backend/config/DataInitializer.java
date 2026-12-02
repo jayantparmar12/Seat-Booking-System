@@ -28,7 +28,7 @@ public class DataInitializer implements CommandLineRunner {
             userRepository.save(User.builder()
                     .name("Admin")
                     .email(adminEmail)
-                    .password(passwordEncoder.encode(adminEmail))
+                    .password(passwordEncoder.encode(adminPassword))
                     .role(Role.ADMIN)
                     .build());
         }
