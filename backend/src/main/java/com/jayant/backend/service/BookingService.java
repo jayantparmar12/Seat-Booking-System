@@ -161,7 +161,7 @@ public class BookingService {
                 && seat.getHoldExpiresAt().isBefore(now);
     }
 
-    private void release(Seat seat) {
+    public void release(Seat seat) {
         seat.setStatus(SeatStatus.AVAILABLE);
         seat.setBooking(null);
         seat.setHoldExpiresAt(null);
@@ -181,7 +181,7 @@ public class BookingService {
         return booking;
     }
 
-    private BookingResponse toResponse(Booking b) {
+    public BookingResponse toResponse(Booking b) {
         List<String> labels = b.getSeats().stream().map(Seat::getLabel).sorted().toList();
         return new BookingResponse(
                 b.getId(),
