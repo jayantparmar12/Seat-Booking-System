@@ -3,10 +3,14 @@ package com.jayant.backend.service;
 import com.jayant.backend.dto.SeatResponse;
 import com.jayant.backend.dto.ShowRequest;
 import com.jayant.backend.dto.ShowResponse;
+import com.jayant.backend.entity.BookingStatus;
+import com.jayant.backend.entity.PaymentStatus;
 import com.jayant.backend.entity.Seat;
 import com.jayant.backend.entity.SeatStatus;
 import com.jayant.backend.entity.Show;
 import com.jayant.backend.exception.ApiException;
+import com.jayant.backend.repository.BookingRepository;
+import com.jayant.backend.repository.PaymentRepository;
 import com.jayant.backend.repository.SeatRepository;
 import com.jayant.backend.repository.ShowRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +28,8 @@ public class ShowService {
 
     private final ShowRepository showRepository;
     private final SeatRepository seatRepository;
+    private final BookingRepository bookingRepository;
+    private final PaymentRepository paymentRepository;
 
     @Transactional
     public ShowResponse create(ShowRequest req) {
@@ -47,6 +53,35 @@ public class ShowService {
         }
         seatRepository.saveAll(seats);
         return toResponse(show);
+    }
+
+    @Transactional
+    public void delete(Long showId) {
+        if (!showRepository.existsById(showId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Show not found");
+        }
+
+        seatRepository.lockAllByShow(showId);
+
+        boolean hasMoney = paymentRepository.existsByBookingShowIdAndStatusIn(
+                showId, List.of(PaymentStatus.PAID, PaymentStatus.REFUND_PENDING));
+        boolean hasConfirmed = bookingRepository.existsByShowIdAndStatus(showId, BookingStatus.CONFIRMED);
+        if (hasMoney || hasConfirmed) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "This show has confirmed bookings or pending refunds, so it cannot be deleted");
+        }
+
+        boolean hasActiveHolds = bookingRepository.existsByShowIdAndStatusAndHoldExpiresAtAfter(
+                showId, BookingStatus.PENDING, LocalDateTime.now());
+        if (hasActiveHolds) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Customers are holding seats for this show right now. Try again after the holds expire");
+        }
+
+        paymentRepository.deleteAllByShowId(showId);
+        seatRepository.deleteAllByShowId(showId);
+        bookingRepository.deleteAllByShowId(showId);
+        showRepository.deleteById(showId);
     }
 
     @Transactional(readOnly = true)
