@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api, { getError } from "../api/axios";
 import { useAuth } from "../context/AuthContext";
+import MockCheckout from "../components/MockCheckout";
 
 const seatStyle = {
   AVAILABLE: "bg-green-100 border-green-500 hover:bg-green-200 cursor-pointer",
@@ -17,6 +18,7 @@ export default function SeatMap() {
   const [seats, setSeats] = useState([]);
   const [selected, setSelected] = useState([]);
   const [booking, setBooking] = useState(null);
+  const [order, setOrder] = useState(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -39,6 +41,7 @@ export default function SeatMap() {
       if (left <= 0) {
         clearInterval(timer);
         setBooking(null);
+        setOrder(null);
         setSelected([]);
         setSecondsLeft(0);
         setMessage("Your hold has expired. Please select your seats again.");
@@ -80,24 +83,30 @@ export default function SeatMap() {
     }
   };
 
-  const pay = async (success) => {
+  const startPayment = async () => {
     setError("");
     try {
-      const res = await api.post(`/bookings/${booking.id}/pay`, { success });
-      setMessage(
-        success
-          ? `Booking confirmed: ${res.data.seats.join(", ")}`
-          : "Payment failed. The seats have been released."
-      );
-      setBooking(null);
-      setSelected([]);
-      loadSeats();
+      const res = await api.post("/payments/orders", { bookingId: booking.id });
+      setOrder(res.data);
     } catch (err) {
       setError(getError(err));
       setBooking(null);
       setSelected([]);
       loadSeats();
     }
+  };
+
+  const handlePaid = (confirmed) => {
+    setOrder(null);
+    setMessage(`Booking confirmed: ${confirmed.seats.join(", ")}`);
+    setBooking(null);
+    setSelected([]);
+    loadSeats();
+  };
+
+  const closeCheckout = () => {
+    setOrder(null);
+    loadSeats();
   };
 
   const cancelHold = async () => {
@@ -190,16 +199,10 @@ export default function SeatMap() {
             </p>
             <div className="flex gap-2">
               <button
-                onClick={() => pay(true)}
+                onClick={startPayment}
                 className="bg-green-600 text-white px-4 py-2 rounded"
               >
-                Pay (Success)
-              </button>
-              <button
-                onClick={() => pay(false)}
-                className="bg-orange-500 text-white px-4 py-2 rounded"
-              >
-                Pay (Fail)
+                Pay Now
               </button>
               <button
                 onClick={cancelHold}
@@ -211,6 +214,10 @@ export default function SeatMap() {
           </>
         )}
       </div>
+
+      {order && (
+        <MockCheckout order={order} onSuccess={handlePaid} onClose={closeCheckout} />
+      )}
     </div>
   );
 }
