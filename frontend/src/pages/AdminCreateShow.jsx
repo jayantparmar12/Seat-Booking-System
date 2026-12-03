@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api, { getError } from "../api/axios";
+import Spinner from "../components/Spinner";
 
 export default function AdminCreateShow() {
   const [form, setForm] = useState({
@@ -12,6 +13,7 @@ export default function AdminCreateShow() {
     price: 200,
   });
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
 
   const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
@@ -19,6 +21,7 @@ export default function AdminCreateShow() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setSubmitting(true);
     try {
       await api.post("/admin/shows", {
         ...form,
@@ -29,6 +32,8 @@ export default function AdminCreateShow() {
       navigate("/");
     } catch (err) {
       setError(getError(err));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -94,8 +99,11 @@ export default function AdminCreateShow() {
           onChange={change}
         />
       </div>
-      <button className="w-full bg-indigo-600 text-white p-2 rounded">
-        Create
+      <button
+        disabled={submitting}
+        className="w-full bg-indigo-600 text-white p-2 rounded flex items-center justify-center disabled:opacity-70"
+      >
+        {submitting ? <Spinner light text="Creating..." /> : "Create"}
       </button>
     </form>
   );
