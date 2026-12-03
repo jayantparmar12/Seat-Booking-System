@@ -7,6 +7,7 @@ import Shows from "./pages/Shows";
 import SeatMap from "./pages/SeatMap";
 import MyBookings from "./pages/MyBookings";
 import AdminCreateShow from "./pages/AdminCreateShow";
+import AdminCreateAdmin from "./pages/AdminCreateAdmin";
 
 export default function App() {
   return (
@@ -23,6 +24,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <MyBookings />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/admins"
+            element={
+              <ProtectedRoute role="ADMIN">
+                <AdminCreateAdmin />
               </ProtectedRoute>
             }
           />
