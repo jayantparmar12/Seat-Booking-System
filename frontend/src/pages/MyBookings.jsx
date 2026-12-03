@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api, { getError } from "../api/axios";
+import MockCheckout from "../components/MockCheckout";
 
 const badge = {
   PENDING: "bg-yellow-100 text-yellow-700",
@@ -10,6 +11,7 @@ const badge = {
 
 export default function MyBookings() {
   const [bookings, setBookings] = useState([]);
+  const [order, setOrder] = useState(null);
   const [error, setError] = useState("");
 
   const load = async () => {
@@ -21,13 +23,19 @@ export default function MyBookings() {
     load();
   }, []);
 
-  const pay = async (id) => {
+  const startPayment = async (id) => {
     setError("");
     try {
-      await api.post(`/bookings/${id}/pay`, { success: true });
+      const res = await api.post("/payments/orders", { bookingId: id });
+      setOrder(res.data);
     } catch (err) {
       setError(getError(err));
+      load();
     }
+  };
+
+  const finishCheckout = () => {
+    setOrder(null);
     load();
   };
 
@@ -65,10 +73,10 @@ export default function MyBookings() {
             <div className="mt-2 flex gap-2">
               {b.status === "PENDING" && (
                 <button
-                  onClick={() => pay(b.id)}
+                  onClick={() => startPayment(b.id)}
                   className="bg-green-600 text-white px-3 py-1 rounded text-sm"
                 >
-                  Pay
+                  Pay Now
                 </button>
               )}
               {(b.status === "PENDING" || b.status === "CONFIRMED") && (
@@ -83,6 +91,10 @@ export default function MyBookings() {
           </div>
         ))}
       </div>
+
+      {order && (
+        <MockCheckout order={order} onSuccess={finishCheckout} onClose={finishCheckout} />
+      )}
     </div>
   );
 }
