@@ -3,6 +3,7 @@ package com.jayant.backend.service;
 import com.jayant.backend.dto.AuthResponse;
 import com.jayant.backend.dto.LoginRequest;
 import com.jayant.backend.dto.SignupRequest;
+import com.jayant.backend.dto.UserResponse;
 import com.jayant.backend.entity.Role;
 import com.jayant.backend.entity.User;
 import com.jayant.backend.exception.ApiException;
@@ -21,6 +22,20 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+
+    public UserResponse createAdmin(SignupRequest req) {
+        String email = req.email().trim().toLowerCase();
+        if (userRepository.existsByEmail(email)) {
+            throw new ApiException(HttpStatus.CONFLICT, "Email already registered");
+        }
+        User user = userRepository.save(User.builder()
+                .name(req.name().trim())
+                .email(email)
+                .password(passwordEncoder.encode(req.password()))
+                .role(Role.ADMIN)
+                .build());
+        return new UserResponse(user.getId(), user.getName(), user.getEmail(), user.getRole().name());
+    }
 
     public AuthResponse signup(SignupRequest req) {
         String email = req.email().trim().toLowerCase();
