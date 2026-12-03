@@ -2,23 +2,30 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api, { getError } from "../api/axios";
 import { useAuth } from "../context/AuthContext";
+import Spinner from "../components/Spinner";
+import useSlowHint from "../hooks/useSlowHint";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const slow = useSlowHint(loading);
   const { login } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setLoading(true);
     try {
       const res = await api.post("/auth/login", { email, password });
       login(res.data);
       navigate("/");
     } catch (err) {
       setError(getError(err));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -36,6 +43,7 @@ export default function Login() {
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         required
+        disabled={loading}
       />
       <input
         className="w-full border p-2 rounded"
@@ -44,14 +52,23 @@ export default function Login() {
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         required
+        disabled={loading}
       />
-      <button className="w-full bg-indigo-600 text-white p-2 rounded">
-        Login
+      <button
+        disabled={loading}
+        className="w-full bg-indigo-600 text-white p-2 rounded flex items-center justify-center disabled:opacity-70"
+      >
+        {loading ? <Spinner light text="Logging in..." /> : "Login"}
       </button>
+      {loading && slow && (
+        <p className="text-xs text-gray-500">
+          The server is waking up (free hosting). This can take up to a minute.
+        </p>
+      )}
       <p className="text-sm">
-        Don't have account?{" "}
+        Don't have an account?{" "}
         <Link to="/signup" className="text-indigo-600">
-          Signup
+          Sign up
         </Link>
       </p>
     </form>
