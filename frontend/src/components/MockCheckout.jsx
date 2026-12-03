@@ -53,9 +53,9 @@ export default function MockCheckout({ order, onSuccess, onClose }) {
           <button
             onClick={pay}
             disabled={busy}
-            className="flex-1 bg-green-600 text-white py-2 rounded disabled:opacity-50"
+            className="flex-1 bg-green-600 text-white py-2 rounded disabled:opacity-50 flex items-center justify-center"
           >
-            {busy ? "Processing..." : `Pay ₹${order.amount}`}
+            {busy ? <Spinner light text="Processing..." /> : `Pay ₹${order.amount}`}
           </button>
           <button onClick={onClose} className="px-4 py-2 bg-gray-200 rounded">
             Close
