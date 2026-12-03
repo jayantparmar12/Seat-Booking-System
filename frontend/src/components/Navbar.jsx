@@ -20,7 +20,12 @@ export default function Navbar() {
           {user ? (
             <>
               <Link to="/my-bookings">My Bookings</Link>
-              {user.role === "ADMIN" && <Link to="/admin">Admin</Link>}
+              {user.role === "ADMIN" && (
+                <>
+                  <Link to="/admin">Create Show</Link>
+                  <Link to="/admin/admins">Add Admin</Link>
+                </>
+              )}
               <span className="opacity-80">{user.name}</span>
               <button
                 onClick={handleLogout}
