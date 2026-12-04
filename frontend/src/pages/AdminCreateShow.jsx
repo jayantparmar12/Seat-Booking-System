@@ -8,9 +8,9 @@ export default function AdminCreateShow() {
     name: "",
     venue: "",
     showTime: "",
-    rows: 5,
-    seatsPerRow: 10,
-    price: 200,
+    rows: "",
+    seatsPerRow: "",
+    price: "",
   });
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
