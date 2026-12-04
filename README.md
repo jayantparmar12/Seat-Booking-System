@@ -2,8 +2,7 @@
 
 A full-stack seat booking application. Users browse shows, pick seats, hold them for a limited time, and pay. The main engineering goal is **correctness under concurrency**: two users can never book the same seat, even when their requests arrive at the same moment.
 
-**Live demo:** https://YOUR-VERCEL-ADDRESS.vercel.app
-**Backend API:** https://YOUR-RENDER-SERVICE.onrender.com/api/shows
+**Live demo:** https://seat-booking-system-chi-five.vercel.app
 
 > The backend runs on a free hosting plan and sleeps when idle, so the first request after a quiet period can take up to a minute.
 
