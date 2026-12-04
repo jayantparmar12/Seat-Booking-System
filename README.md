@@ -1,38 +1,45 @@
 # Ticket Booking System
 
-A seat booking application where users browse shows, pick seats, hold them for a limited time, and pay. The main engineering goal is correctness under concurrency: two users can never book the same seat, even when their requests arrive at the same moment.
+A full-stack seat booking application. Users browse shows, pick seats, hold them for a limited time, and pay. The main engineering goal is **correctness under concurrency**: two users can never book the same seat, even when their requests arrive at the same moment.
 
-Built with Spring Boot, MySQL and React.
+**Live demo:** https://YOUR-VERCEL-ADDRESS.vercel.app
+**Backend API:** https://YOUR-RENDER-SERVICE.onrender.com/api/shows
+
+> The backend runs on a free hosting plan and sleeps when idle, so the first request after a quiet period can take up to a minute.
 
 ## Highlights
 
 - **No double booking.** Seats are locked with pessimistic database locks (`SELECT ... FOR UPDATE`) in a fixed order, so concurrent requests are serialized and deadlocks are avoided.
+- **Verified by a test.** A 50-thread test sends every request at the same seat: exactly 1 succeeds and 49 are rejected, with no errors.
 - **Time-limited seat holds.** Selected seats are held for 5 minutes (configurable). A scheduled job releases expired holds every minute.
 - **Server-side payment verification.** The server creates the order and decides the amount. A payment is accepted only after the signature, payment id, amount, currency and booking state are all verified.
-- **JWT authentication** with `USER` and `ADMIN` roles.
-- **Verified by a test.** A 50-thread test shows exactly 1 successful hold and 49 rejections for the same seat.
+- **JWT authentication** with `USER` and `ADMIN` roles. The role is always decided by the server, never by the signup request.
+- **Deployed** with separate local and production configuration, and no secrets in the repository.
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| Backend | Java 17, Spring Boot 3.3, Spring Security, Spring Data JPA (Hibernate) |
-| Database | MySQL |
+| Backend | Java 21, Spring Boot, Spring Security, Spring Data JPA (Hibernate) |
+| Database | MySQL (AWS RDS in production) |
 | Auth | JWT (jjwt), BCrypt password hashing |
 | Frontend | React (Vite), React Router, Axios, Tailwind CSS |
 | Testing | JUnit 5, Spring Boot Test |
+| Deployment | Vercel (frontend), Render with Docker (backend), AWS RDS (database) |
 
 ## Features
 
 **Users**
 - Sign up and log in
 - Browse upcoming shows and view a live seat map (available, held, booked)
-- Select multiple seats and hold them all-or-nothing
+- Select multiple seats and hold them all-or-nothing, with a live countdown
 - Pay through a checkout popup
 - View booking history and cancel bookings
 
 **Admins**
 - Create shows with a seat grid (rows, seats per row, price)
+- Delete shows. A show with confirmed bookings or pending refunds cannot be deleted, so paid bookings are never erased
+- Create additional admin accounts
 
 ## How a Booking Works
 
@@ -46,7 +53,7 @@ Login -> View seat map -> Hold seats -> Create order -> Pay at gateway -> Verify
 | 2 | `GET /api/shows/{id}/seats` | Seat statuses returned |
 | 3 | `POST /api/bookings/hold` | Seats locked, `PENDING` booking created, seats become `HELD` |
 | 4 | `POST /api/payments/orders` | Order created, amount taken from the database |
-| 5 | `POST /api/mock-gateway/charge` | Gateway captures payment and returns a signed receipt |
+| 5 | `POST /api/mock-gateway/charge` | Gateway captures the payment and returns a signed receipt |
 | 6 | `POST /api/payments/verify` | Server verifies everything, seats become `BOOKED`, booking `CONFIRMED` |
 
 Status changes:
@@ -76,7 +83,7 @@ A `@Version` column on `Seat` adds optimistic locking as a second safety net for
 RESULT: success=1, rejected=49, errors=0
 ```
 
-A second test sends overlapping seats in opposite order and also passes with no deadlocks.
+A second test requests overlapping seats in opposite order and also passes, with no deadlocks.
 
 ```bash
 cd backend
@@ -90,13 +97,13 @@ The payment gateway is a **mock** modelled on the order and signature flow used 
 Before confirming a booking, `PaymentService.verify()` checks:
 
 1. The order belongs to the logged-in user and is still `CREATED` (blocks replay).
-2. The HMAC-SHA256 signature of `orderId|paymentId` is valid (constant-time comparison).
+2. The HMAC-SHA256 signature of `orderId|paymentId` is valid, compared in constant time.
 3. The payment exists at the gateway, belongs to this order, and its id was never used before.
 4. The payment status is `CAPTURED` and the currency matches.
 5. The paid amount equals the order amount and the booking total, which always comes from the database, never from the client.
 6. The booking is still `PENDING`, the hold has not expired, and every seat is still `HELD` with prices that add up to the total.
 
-If money was captured but a check fails, the payment is saved as `REFUND_PENDING` instead of confirming the booking.
+If money was captured but a check fails, the payment is saved as `REFUND_PENDING` instead of confirming the booking. The failure status is kept even though an error is returned to the client.
 
 ## API Overview
 
@@ -106,7 +113,10 @@ If money was captured but a check fails, the payment is saved as `REFUND_PENDING
 | POST | `/api/auth/login` | Public |
 | GET | `/api/shows` | Public |
 | GET | `/api/shows/{id}/seats` | Public |
+| GET | `/api/health` | Public |
 | POST | `/api/admin/shows` | Admin |
+| DELETE | `/api/admin/shows/{id}` | Admin |
+| POST | `/api/admin/admins` | Admin |
 | POST | `/api/bookings/hold` | User |
 | GET | `/api/bookings/my` | User |
 | POST | `/api/bookings/{id}/cancel` | User |
@@ -124,7 +134,7 @@ Tables: `users`, `shows`, `seats`, `bookings`, `payments`.
 
 ## Running Locally
 
-**Prerequisites:** Java 17, Maven, Node.js 18+, MySQL
+**Prerequisites:** Java 21, Maven, Node.js 18+, MySQL
 
 **1. Backend**
 
@@ -139,7 +149,7 @@ Edit `secrets.properties` and set your MySQL password, a JWT secret (at least 32
 mvn spring-boot:run
 ```
 
-The backend runs on `http://localhost:8080`. On first start it creates the database, the tables, and an admin user (`admin@seat.com`) with the password from `secrets.properties`.
+The backend runs on `http://localhost:8080`. On first start it creates the database, the tables and an admin user (`admin@seat.com`) with the password from `secrets.properties`.
 
 **2. Frontend**
 
@@ -153,15 +163,42 @@ Open `http://localhost:5173`.
 
 **3. Try it**
 
-1. Log in as admin and create a show at `/admin` (use a future date).
+1. Log in as the admin and create a show at `/admin` (use a future date).
 2. Sign up as a normal user, open the show, select seats, and click **Hold Seats**.
 3. Click **Pay Now**. Use `4111 1111 1111 1111` to succeed or `4000 0000 0000 0002` to simulate a declined card.
+
+## Deployment
+
+| Part | Platform |
+|---|---|
+| Frontend | Vercel (root directory `frontend`) |
+| Backend | Render, as a Docker web service (root directory `backend`) |
+| Database | AWS RDS for MySQL |
+
+The app uses Spring profiles. With no setting it runs in **local** mode against a local MySQL. The Docker image activates the `prod` profile, which reads everything from environment variables.
+
+**Backend environment variables (Render):**
+
+```
+DB_URL, DB_USERNAME, DB_PASSWORD,
+JWT_SECRET, ADMIN_PASSWORD, PAYMENT_GATEWAY_SECRET,
+CORS_ORIGINS, TZ
+```
+
+**Frontend environment variable (Vercel):**
+
+```
+VITE_API_URL=https://<backend-address>/api
+```
+
+`CORS_ORIGINS` must list the exact frontend address. An external uptime check calls `/api/health` every few minutes to keep the free backend from sleeping.
 
 ## Project Structure
 
 ```
 .
 ├── backend
+│   ├── Dockerfile
 │   └── src
 │       ├── main/java/com/jayant/backend
 │       │   ├── config        Security config, admin seeding
@@ -172,27 +209,29 @@ Open `http://localhost:5173`.
 │       │   ├── repository    Spring Data repositories (locking queries)
 │       │   ├── security      JWT utility and filter
 │       │   └── service       Booking, payment, show, auth logic
-│       └── test              Concurrency test
+│       └── test              Concurrency tests
 └── frontend
     └── src
         ├── api               Axios client with token interceptor
-        ├── components        Navbar, ProtectedRoute, MockCheckout
+        ├── components        Navbar, ProtectedRoute, MockCheckout, Spinner
         ├── context           AuthContext
-        └── pages             Login, Signup, Shows, SeatMap, MyBookings, AdminCreateShow
+        ├── hooks             useSlowHint
+        └── pages             Login, Signup, Shows, SeatMap, MyBookings, Admin pages
 ```
 
 ## Known Limitations
 
-- The mock gateway keeps its orders in memory, so a backend restart clears them. A real gateway is a separate service.
+- The mock gateway keeps its orders in memory, so a backend restart clears them. A real gateway is a separate service with its own storage.
 - Payments marked `REFUND_PENDING` are not refunded automatically, and cancelling a confirmed booking does not yet trigger a refund.
 - Seat labels are not shown for cancelled or expired bookings, because the seat is unlinked from the booking when released.
-- Times are stored as `LocalDateTime` in the server time zone (`Asia/Kolkata`).
+- Times are stored as `LocalDateTime` and the server runs in the `Asia/Kolkata` time zone, so the countdown is correct for users in India.
+- The schema is managed by Hibernate (`ddl-auto`), not by versioned migrations.
+- Free hosting means cold starts and occasional restarts.
 
 ## Future Improvements
 
 - Integrate a real payment provider with webhooks
-- Add a `booking_seats` table to keep seat history
-- Refund flow for cancelled bookings
+- A `booking_seats` table to keep seat history, plus a refund flow for cancelled bookings
+- Versioned database migrations (Flyway) and CI that runs the tests on every push
+- Pagination and search for shows, and rate limiting on login
 - Admin dashboard with bookings and revenue
-- Pagination and search for shows
-- Docker setup and CI
