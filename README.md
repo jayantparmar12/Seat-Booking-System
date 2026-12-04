@@ -1,4 +1,4 @@
-# Ticket Booking System
+# Seat Booking System
 
 A full-stack seat booking application. Users browse shows, pick seats, hold them for a limited time, and pay. The main engineering goal is **correctness under concurrency**: two users can never book the same seat, even when their requests arrive at the same moment.
 
