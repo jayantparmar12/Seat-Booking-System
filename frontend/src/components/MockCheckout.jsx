@@ -1,5 +1,6 @@
 import { useState } from "react";
 import api, { getError } from "../api/axios";
+import Spinner from "./Spinner";
 
 export default function MockCheckout({ order, onSuccess, onClose }) {
   const [card, setCard] = useState("4111111111111111");
